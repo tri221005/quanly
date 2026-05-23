@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+jinja2
+pandas
+openpyxl
+pydantic
+pyinstaller
+python-multipart
+google-genai
+Pillow

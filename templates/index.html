@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="description" content="Ứng dụng quản lý cửa hàng: bán nước mía, giữ xe, kho hàng, doanh thu">
+    <title>Quản Lý Cửa Hàng</title>
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+    <link rel="apple-touch-icon" href="/static/icon-192.png">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- ── Unified Navigation Bar ── -->
+    <nav class="navbar" id="main-navbar">
+        <div class="navbar-inner">
+            <div class="navbar-brand">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span>Quản Lý Cửa Hàng</span>
+            </div>
+
+            <div class="navbar-tabs">
+                <button class="tab-btn active" id="tab-btn-doanhthu" onclick="switchTab('doanhthu', this)">Doanh Thu</button>
+                <button class="tab-btn" id="tab-btn-nuocmia" onclick="switchTab('nuocmia', this)">Nước Mía</button>
+                <button class="tab-btn" id="tab-btn-giuxe" onclick="switchTab('giuxe', this)">Giữ Xe</button>
+                <button class="tab-btn" id="tab-btn-kho" onclick="switchTab('kho', this)">Kho</button>
+            </div>
+
+            <div class="navbar-actions">
+                <!-- Export Excel Dropdown -->
+                <div class="dropdown-wrap" id="export-dropdown">
+                    <button class="navbar-icon-btn" onclick="toggleExportDropdown()" title="Xuất Excel" id="btn-export-toggle">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                        <span class="tooltip">Xuất Excel</span>
+                    </button>
+                    <div class="dropdown-menu" id="export-menu">
+                        <button class="dropdown-item" onclick="exportExcel('all')">📊 Tất Cả</button>
+                        <button class="dropdown-item" onclick="exportExcel('nuocmia')">🧃 Nước Mía</button>
+                        <button class="dropdown-item" onclick="exportExcel('giuxe')">🏍️ Giữ Xe</button>
+                        <button class="dropdown-item" onclick="exportExcel('kho')">📦 Kho</button>
+                    </div>
+                </div>
+
+                <!-- Tạo Excel button -->
+                <button class="navbar-icon-btn" onclick="switchTab('excel-nhanh', document.getElementById('tab-btn-excel'))" title="Tạo Excel từ ảnh" id="btn-nav-excel">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    <span class="tooltip">Tạo Excel</span>
+                </button>
+
+                <!-- AI Assistant button -->
+                <button class="navbar-icon-btn" onclick="switchTab('assistant', document.getElementById('tab-btn-ai'))" title="Trợ Lý AI" id="btn-nav-ai">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 14H8a4 4 0 0 0-4 4v2h16v-2a4 4 0 0 0-4-4z"/></svg>
+                    <span class="tooltip">Trợ Lý AI</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hidden tab buttons for Tạo Excel and AI (triggered by navbar icon buttons) -->
+    <button class="tab-btn" id="tab-btn-excel" style="display:none" onclick="switchTab('excel-nhanh', this)"></button>
+    <button class="tab-btn" id="tab-btn-ai" style="display:none" onclick="switchTab('assistant', this)"></button>
+
+    <div class="container">
+        <!-- ══════ Tab Doanh Thu (Dashboard) ══════ -->
+        <div id="tab-doanhthu" class="tab-content">
+            <div class="filter-group">
+                <button class="filter-btn active" data-filter="hour" onclick="switchRevenueFilter('hour', this)">Theo Giờ</button>
+                <button class="filter-btn" data-filter="day" onclick="switchRevenueFilter('day', this)">Theo Ngày</button>
+                <button class="filter-btn" data-filter="week" onclick="switchRevenueFilter('week', this)">Theo Tuần</button>
+                <button class="filter-btn" data-filter="month" onclick="switchRevenueFilter('month', this)">Theo Tháng</button>
+            </div>
+
+            <div class="summary-cards">
+                <div class="card card-total">
+                    <div class="card-label">Tổng Doanh Thu</div>
+                    <div class="card-value" id="dt-tong-doanh-thu">0đ</div>
+                </div>
+                <div class="card card-orders">
+                    <div class="card-label">Tổng Số Đơn</div>
+                    <div class="card-value" id="dt-tong-so-don">0</div>
+                </div>
+                <div class="card card-nuocmia">
+                    <div class="card-label">Nước Mía</div>
+                    <div class="card-value" id="dt-nuoc-mia">0đ</div>
+                </div>
+                <div class="card card-giuxe">
+                    <div class="card-label">Giữ Xe</div>
+                    <div class="card-value" id="dt-giu-xe">0đ</div>
+                </div>
+            </div>
+
+            <div class="chart-container">
+                <canvas id="revenue-chart"></canvas>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Nước Mía</th>
+                            <th>Giữ Xe</th>
+                            <th>Tổng doanh thu</th>
+                            <th>Số đơn</th>
+                        </tr>
+                    </thead>
+                    <tbody id="doanhthu-table">
+                        <tr><td colspan="5" class="empty">
+                            <span class="empty-state-icon">📊</span>
+                            <span class="empty-state-text">Đang tải...</span>
+                        </td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ══════ Tab Nước Mía ══════ -->
+        <div id="tab-nuocmia" class="tab-content" style="display:none">
+            <!-- Revenue Hero Card -->
+            <div class="revenue-hero" id="revenue-hero-card">
+                <div class="revenue-hero-label">💰 Doanh thu hôm nay</div>
+                <div class="revenue-hero-value" id="grand-total">0đ</div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="action-group">
+                <button class="btn btn-success btn-lg" id="btn-ban-ly" onclick="banNuocMia('ly', 10000)">🥤 Bán 1 Ly — 10,000đ</button>
+                <button class="btn btn-success btn-lg" id="btn-ban-lit" onclick="banNuocMia('lit', 15000)">🧃 Bán 1 Lít — 15,000đ</button>
+            </div>
+
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Loại</th>
+                            <th>Số lượng</th>
+                            <th>Thành tiền</th>
+                            <th>Thời gian</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="nuocmia-table">
+                        <tr><td colspan="5" class="empty">
+                            <span class="empty-state-icon">🛒</span>
+                            <span class="empty-state-text">Chưa có đơn hàng nào</span>
+                        </td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ══════ Tab Giữ Xe ══════ -->
+        <div id="tab-giuxe" class="tab-content" style="display:none">
+            <div class="form-group">
+                <input type="text" id="bien-so" placeholder="Nhập biển số xe (VD: 59A-12345)" class="input">
+                <select id="loai-ve" class="input">
+                    <option value="ngay">Vé Ngày</option>
+                    <option value="thang">Vé Tháng</option>
+                </select>
+            </div>
+            <div class="action-group">
+                <button class="btn btn-success" id="btn-xe-vao" onclick="xeVao()">🏍️ Xe Vào</button>
+                <button class="btn btn-danger" id="btn-xe-ra" onclick="xeRa()">🚪 Xe Ra</button>
+            </div>
+
+            <hr>
+
+            <h3>📋 Đăng Ký Vé Tháng</h3>
+            <div class="form-group">
+                <input type="text" id="bien-so-thang" placeholder="Nhập biển số" class="input">
+                <button class="btn btn-primary" id="btn-dk-ve-thang" onclick="dangKyVeThang()">Đăng Ký (100,000đ)</button>
+            </div>
+
+            <hr>
+
+            <h3>🅿️ Xe Đang Gửi</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Biển số</th>
+                            <th>Loại vé</th>
+                            <th>Giờ vào</th>
+                        </tr>
+                    </thead>
+                    <tbody id="giuxe-table">
+                        <tr><td colspan="3" class="empty">
+                            <span class="empty-state-icon">🏍️</span>
+                            <span class="empty-state-text">Không có xe nào đang gửi</span>
+                        </td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ══════ Tab Kho ══════ -->
+        <div id="tab-kho" class="tab-content" style="display:none">
+            <div class="section-header">
+                <h3>📥 Nhập Hàng</h3>
+            </div>
+            <div class="form-group">
+                <select id="nhap-nguyen-lieu" class="input">
+                    <option value="">-- Chọn nguyên liệu --</option>
+                </select>
+                <input type="number" id="nhap-so-luong" placeholder="Số lượng (VD: 12)" class="input" min="0" step="0.1">
+                <input type="number" id="nhap-gia" placeholder="Tổng tiền nhập (đ)" class="input" min="0">
+            </div>
+            <div class="form-group">
+                <input type="text" id="nhap-ghi-chu" placeholder="Ghi chú (tùy chọn)" class="input">
+                <button class="btn btn-success" id="btn-nhap-hang" onclick="nhapHang()">Nhập Hàng</button>
+            </div>
+
+            <hr>
+
+            <div class="section-header">
+                <h3>📦 Tồn Kho</h3>
+                <button class="btn btn-primary btn-sm" id="btn-them-nl" onclick="moThemNguyenLieu()">+ Thêm</button>
+            </div>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nguyên liệu</th>
+                            <th>Tồn kho</th>
+                            <th>Cảnh báo</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="tonkho-table">
+                        <tr><td colspan="4" class="empty">
+                            <span class="empty-state-icon">📦</span>
+                            <span class="empty-state-text">Chưa có nguyên liệu nào</span>
+                        </td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <hr>
+
+            <h3>📋 Lịch Sử Nhập Hôm Nay</h3>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Nguyên liệu</th>
+                            <th>Số lượng</th>
+                            <th>Tổng tiền nhập</th>
+                            <th>Đơn giá</th>
+                            <th>Ghi chú</th>
+                            <th>Thời gian</th>
+                        </tr>
+                    </thead>
+                    <tbody id="nhaphang-table">
+                        <tr><td colspan="6" class="empty">
+                            <span class="empty-state-icon">📋</span>
+                            <span class="empty-state-text">Chưa nhập hàng hôm nay</span>
+                        </td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ══════ Tab Tạo Excel Nhanh ══════ -->
+        <div id="tab-excel-nhanh" class="tab-content" style="display:none">
+            <div class="section-header">
+                <h3>📸 Tạo Excel Nhanh Từ Hình Ảnh</h3>
+            </div>
+            <div id="gemini-inputs" class="form-group" style="flex-direction: column; align-items: stretch; margin-top: 15px;">
+                <label>Mã API Google Gemini (Bỏ trống nếu đã cấu hình biến môi trường GEMINI_API_KEY):</label>
+                <input type="password" id="gemini-api-key" placeholder="Nhập API Key Gemini (AIzaSy...)..." class="input" style="width: 100%;">
+            </div>
+            <div class="form-group" style="flex-direction: column; align-items: stretch; margin-top: 15px;">
+                <label>Loại dữ liệu muốn xuất:</label>
+                <select id="excel-type" class="input">
+                    <option value="chung">Hóa đơn/Thu chi (Ngày tháng, Loại, Số tiền)</option>
+                    <option value="giuxe">Chấm công Giữ xe (Ngày tháng, Làm/Nghỉ, Số tiền)</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-top: 15px;">
+                <input type="file" id="invoice-image" accept="image/*" multiple class="input">
+                <button class="btn btn-success" onclick="taoExcelNhanh()" id="btn-tao-excel">Tạo Excel</button>
+            </div>
+            <div id="tao-excel-status" class="excel-status"></div>
+        </div>
+
+        <!-- ══════ Tab Trợ Lý AI ══════ -->
+        <div id="tab-assistant" class="tab-content" style="display:none">
+            <div class="section-header">
+                <h3>🤖 Trợ Lý AI (NVIDIA Gemma-3)</h3>
+            </div>
+            <div class="chat-container" id="chat-box">
+                <div class="chat-welcome">Xin chào, tôi là trợ lý AI (Mô hình Gemma 3). Bạn cần giúp gì về quản lý cửa hàng?</div>
+            </div>
+            <div class="form-group" style="display: flex; gap: 10px;">
+                <input type="text" id="assistant-input" class="input" placeholder="Hỏi trợ lý..." style="flex: 1;" onkeypress="if(event.key === 'Enter') askAssistant()">
+                <button class="btn btn-primary" onclick="askAssistant()" id="btn-ask">Gửi</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Modal Sửa Nước Mía ── -->
+    <div id="edit-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h3>Sửa Đơn Nước Mía</h3>
+            <input type="hidden" id="edit-id">
+            <div class="form-group" style="flex-direction: column; align-items: stretch;">
+                <label>Loại:</label>
+                <select id="edit-type" class="input">
+                    <option value="ly">Ly</option>
+                    <option value="lit">Lít</option>
+                </select>
+                <label>Giá (đ):</label>
+                <input type="number" id="edit-price" class="input" min="0">
+                <label>Số lượng:</label>
+                <input type="number" id="edit-qty" class="input" min="1">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline" onclick="closeEditModal()">Hủy</button>
+                <button class="btn btn-primary" onclick="saveEditNuocMia()">Lưu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Modal Thêm/Sửa Nguyên Liệu ── -->
+    <div id="nl-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content">
+            <h3 id="nl-modal-title">Thêm Nguyên Liệu</h3>
+            <input type="hidden" id="nl-id">
+            <div class="form-group" style="flex-direction: column; align-items: stretch;">
+                <label>Tên:</label>
+                <input type="text" id="nl-ten" class="input" placeholder="VD: Mía, Ly, Đá...">
+                <label>Đơn vị:</label>
+                <input type="text" id="nl-don-vi" class="input" placeholder="VD: kg, cái, bịch..." value="kg">
+                <label>Tồn kho hiện tại:</label>
+                <input type="number" id="nl-ton-kho" class="input" min="0" step="0.1" value="0">
+                <label>Mức cảnh báo:</label>
+                <input type="number" id="nl-canh-bao" class="input" min="0" step="0.1" value="5">
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-outline" onclick="closeNlModal()">Hủy</button>
+                <button class="btn btn-primary" onclick="saveNguyenLieu()">Lưu</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/script.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/static/sw.js').then(() => console.log('SW registered'));
+        }
+    </script>
+</body>
+</html>

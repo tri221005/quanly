@@ -1,0 +1,23 @@
+# Database
+quanly.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
+
+# Virtual environment
+.venv/
+
+# Build artifacts
+build/
+dist/
+
+# IDE / Editor
+.opencode/
+.vscode/
+.idea/
+
+# Test files
+test_hoa_don_viet_tay.xlsx
