@@ -12,9 +12,9 @@ def get_resource_dir():
     Onedir mode:  Data is in _internal/ next to the .exe.
     Dev mode:     Same directory as this script.
     """
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, "frozen", False):
         # Onefile: _MEIPASS is the temp extraction folder
-        if hasattr(sys, '_MEIPASS'):
+        if hasattr(sys, "_MEIPASS"):
             return sys._MEIPASS
         # Onedir: check _internal/
         exe_dir = os.path.dirname(sys.executable)
@@ -30,7 +30,7 @@ def get_data_dir():
 
     Always next to the .exe (or script) so data persists across runs.
     """
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
@@ -44,10 +44,8 @@ if RESOURCE_DIR not in sys.path:
 
 # Set environment variables so main.py and database.py resolve paths correctly
 os.environ["APP_RESOURCE_DIR"] = RESOURCE_DIR  # templates, static
-os.environ["APP_DATA_DIR"] = DATA_DIR          # database file
+os.environ["APP_DATA_DIR"] = DATA_DIR  # database file
 
-import main  # noqa: E402
-import database  # noqa: E402
 
 import uvicorn  # noqa: E402
 

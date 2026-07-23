@@ -1,74 +1,75 @@
-from io import BytesIO
-from datetime import date, datetime, timezone, timedelta
-
-def get_ict_now():
-    return datetime.now(timezone(timedelta(hours=7)))
 import os
 import sys
+import json
+import re
+from io import BytesIO
+from datetime import date, datetime, timezone, timedelta
+from typing import List
 
 import pandas as pd
 from fastapi import FastAPI, Request, UploadFile, File, Form
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
-import json
-import re
-import shutil
-
+from pydantic import BaseModel, Field
 
 import database as db
 
 
+def get_ict_now():
+    return datetime.now(timezone(timedelta(hours=7)))
+
+
 # ─── Format helpers for Excel export (WYSIWYG) ──────────
+
 
 def _fmt_datetime(val):
     if not val:
-        return ''
+        return ""
     try:
-        dt = datetime.strptime(str(val), '%Y-%m-%d %H:%M:%S')
-        return dt.strftime('%H:%M - %d/%m/%Y')
-    except:
+        dt = datetime.strptime(str(val), "%Y-%m-%d %H:%M:%S")
+        return dt.strftime("%H:%M - %d/%m/%Y")
+    except Exception:
         return str(val)
 
 
 def _fmt_loai_ve(val):
-    return 'Vé Ngày' if val == 'ngay' else 'Vé Tháng'
+    return "Vé Ngày" if val == "ngay" else "Vé Tháng"
 
 
 def _fmt_trang_thai(val):
-    return 'Đang gửi' if val == 'in' else 'Đã ra'
+    return "Đang gửi" if val == "in" else "Đã ra"
 
 
 NUOCMIA_COLS = [
-    ('type', 'Loại', lambda v: 'Ly' if v == 'ly' else 'Lít'),
-    ('qty', 'Số lượng', None),
-    ('total', 'Thành tiền', None),
-    ('created_at', 'Thời gian', _fmt_datetime),
+    ("type", "Loại", lambda v: "Ly" if v == "ly" else "Lít"),
+    ("qty", "Số lượng", None),
+    ("total", "Thành tiền", None),
+    ("created_at", "Thời gian", _fmt_datetime),
 ]
 
 GIUXE_COLS = [
-    ('bien_so', 'Biển số', None),
-    ('loai_ve', 'Loại vé', _fmt_loai_ve),
-    ('gio_vao', 'Giờ vào', _fmt_datetime),
-    ('gio_ra', 'Giờ ra', _fmt_datetime),
-    ('tien_thu', 'Tiền thu', None),
-    ('trang_thai', 'Trạng thái', _fmt_trang_thai),
+    ("bien_so", "Biển số", None),
+    ("loai_ve", "Loại vé", _fmt_loai_ve),
+    ("gio_vao", "Giờ vào", _fmt_datetime),
+    ("gio_ra", "Giờ ra", _fmt_datetime),
+    ("tien_thu", "Tiền thu", None),
+    ("trang_thai", "Trạng thái", _fmt_trang_thai),
 ]
 
 TONKHO_COLS = [
-    ('ten', 'Nguyên liệu', None),
-    ('don_vi', 'Đơn vị', None),
-    ('ton_kho', 'Tồn kho', None),
-    ('muc_canh_bao', 'Mức cảnh báo', None),
+    ("ten", "Nguyên liệu", None),
+    ("don_vi", "Đơn vị", None),
+    ("ton_kho", "Tồn kho", None),
+    ("muc_canh_bao", "Mức cảnh báo", None),
 ]
 
 NHAPHANG_COLS = [
-    ('ten', 'Nguyên liệu', None),
-    ('so_luong', 'Số lượng', None),
-    ('gia_nhap', 'Tổng tiền nhập', None),
-    ('ghi_chu', 'Ghi chú', None),
-    ('created_at', 'Thời gian', _fmt_datetime),
+    ("ten", "Nguyên liệu", None),
+    ("so_luong", "Số lượng", None),
+    ("gia_nhap", "Tổng tiền nhập", None),
+    ("ghi_chu", "Ghi chú", None),
+    ("created_at", "Thời gian", _fmt_datetime),
 ]
 
 
@@ -79,7 +80,7 @@ def _fmt_rows(data, col_map):
     for row in data:
         r = {}
         for key, name, fmt in col_map:
-            val = row.get(key, '')
+            val = row.get(key, "")
             r[name] = fmt(val) if fmt else val
         rows.append(r)
     return rows
@@ -89,9 +90,13 @@ def _write_sheet(writer, data, col_map, sheet_name):
     if data:
         rows = _fmt_rows(data, col_map)
         cols = [n for _, n, _ in col_map]
-        pd.DataFrame(rows, columns=cols).to_excel(writer, sheet_name=sheet_name, index=False)
+        pd.DataFrame(rows, columns=cols).to_excel(
+            writer, sheet_name=sheet_name, index=False
+        )
     else:
-        pd.DataFrame([{"Message": "Trống"}]).to_excel(writer, sheet_name=sheet_name, index=False)
+        pd.DataFrame([{"Message": "Trống"}]).to_excel(
+            writer, sheet_name=sheet_name, index=False
+        )
 
 
 # ─── App setup ──────────────────────────────────────────
@@ -101,7 +106,7 @@ def get_base_dir():
     env = os.environ.get("APP_RESOURCE_DIR")
     if env and os.path.isdir(env):
         return env
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
@@ -109,7 +114,9 @@ def get_base_dir():
 BASE_DIR = get_base_dir()
 app = FastAPI(title="Quản Lý Cửa Hàng")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
-app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
+app.mount(
+    "/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static"
+)
 
 
 @app.on_event("startup")
@@ -122,8 +129,8 @@ def startup():
 
 class NuocMiaOrder(BaseModel):
     type: str
-    price: int
-    qty: int = 1
+    price: int = Field(gt=0)
+    qty: int = Field(default=1, ge=1)
 
 
 @app.post("/api/nuocmia", status_code=201)
@@ -131,17 +138,23 @@ def create_nuocmia(order: NuocMiaOrder):
     total = order.price * order.qty
     db.execute_query(
         "INSERT INTO NuocMia (type, price, qty, total, created_at) VALUES (?, ?, ?, ?, ?)",
-        [order.type, order.price, order.qty, total, get_ict_now().strftime('%Y-%m-%d %H:%M:%S')],
+        [
+            order.type,
+            order.price,
+            order.qty,
+            total,
+            get_ict_now().strftime("%Y-%m-%d %H:%M:%S"),
+        ],
     )
     return {"status": "ok", "total": total}
 
 
 @app.get("/api/nuocmia")
 def list_nuocmia():
-    today_str = get_ict_now().strftime('%Y-%m-%d')
+    today_str = get_ict_now().strftime("%Y-%m-%d")
     rows = db.fetch_all(
         "SELECT * FROM NuocMia WHERE date(created_at) = ? ORDER BY created_at DESC",
-        [today_str]
+        [today_str],
     )
     grand_total = sum(r["total"] for r in rows)
     return {"orders": rows, "grand_total": grand_total}
@@ -151,7 +164,9 @@ def list_nuocmia():
 def delete_nuocmia(order_id: int):
     existing = db.fetch_one("SELECT * FROM NuocMia WHERE id = ?", [order_id])
     if not existing:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy đơn hàng"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy đơn hàng"}
+        )
     db.execute_query("DELETE FROM NuocMia WHERE id = ?", [order_id])
     return {"status": "ok"}
 
@@ -160,7 +175,9 @@ def delete_nuocmia(order_id: int):
 def update_nuocmia(order_id: int, order: NuocMiaOrder):
     existing = db.fetch_one("SELECT * FROM NuocMia WHERE id = ?", [order_id])
     if not existing:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy đơn hàng"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy đơn hàng"}
+        )
     total = order.price * order.qty
     db.execute_query(
         "UPDATE NuocMia SET type = ?, price = ?, qty = ?, total = ? WHERE id = ?",
@@ -181,7 +198,7 @@ class NguyenLieuInput(BaseModel):
 
 class NhapHangInput(BaseModel):
     nguyen_lieu_id: int
-    so_luong: float
+    so_luong: float = Field(gt=0)
     gia_nhap: int = 0
     ghi_chu: str = ""
 
@@ -205,7 +222,9 @@ def create_nguyen_lieu(data: NguyenLieuInput):
 def update_nguyen_lieu(item_id: int, data: NguyenLieuInput):
     existing = db.fetch_one("SELECT * FROM NguyenLieu WHERE id = ?", [item_id])
     if not existing:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy nguyên liệu"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy nguyên liệu"}
+        )
     db.execute_query(
         "UPDATE NguyenLieu SET ten = ?, don_vi = ?, ton_kho = ?, muc_canh_bao = ? WHERE id = ?",
         [data.ten, data.don_vi, data.ton_kho, data.muc_canh_bao, item_id],
@@ -217,7 +236,9 @@ def update_nguyen_lieu(item_id: int, data: NguyenLieuInput):
 def delete_nguyen_lieu(item_id: int):
     existing = db.fetch_one("SELECT * FROM NguyenLieu WHERE id = ?", [item_id])
     if not existing:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy nguyên liệu"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy nguyên liệu"}
+        )
     db.execute_query("DELETE FROM NhapHang WHERE nguyen_lieu_id = ?", [item_id])
     db.execute_query("DELETE FROM NguyenLieu WHERE id = ?", [item_id])
     return {"status": "ok"}
@@ -225,12 +246,22 @@ def delete_nguyen_lieu(item_id: int):
 
 @app.post("/api/nhaphang", status_code=201)
 def nhap_hang(data: NhapHangInput):
-    existing = db.fetch_one("SELECT * FROM NguyenLieu WHERE id = ?", [data.nguyen_lieu_id])
+    existing = db.fetch_one(
+        "SELECT * FROM NguyenLieu WHERE id = ?", [data.nguyen_lieu_id]
+    )
     if not existing:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy nguyên liệu"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy nguyên liệu"}
+        )
     db.execute_query(
         "INSERT INTO NhapHang (nguyen_lieu_id, so_luong, gia_nhap, ghi_chu, created_at) VALUES (?, ?, ?, ?, ?)",
-        [data.nguyen_lieu_id, data.so_luong, data.gia_nhap, data.ghi_chu, get_ict_now().strftime('%Y-%m-%d %H:%M:%S')],
+        [
+            data.nguyen_lieu_id,
+            data.so_luong,
+            data.gia_nhap,
+            data.ghi_chu,
+            get_ict_now().strftime("%Y-%m-%d %H:%M:%S"),
+        ],
     )
     db.execute_query(
         "UPDATE NguyenLieu SET ton_kho = ton_kho + ? WHERE id = ?",
@@ -241,14 +272,17 @@ def nhap_hang(data: NhapHangInput):
 
 @app.get("/api/nhaphang")
 def list_nhaphang():
-    today_str = get_ict_now().strftime('%Y-%m-%d')
-    rows = db.fetch_all("""
+    today_str = get_ict_now().strftime("%Y-%m-%d")
+    rows = db.fetch_all(
+        """
         SELECT nh.*, nl.ten, nl.don_vi
         FROM NhapHang nh
         JOIN NguyenLieu nl ON nh.nguyen_lieu_id = nl.id
         WHERE date(nh.created_at) = ?
         ORDER BY nh.created_at DESC
-    """, [today_str])
+    """,
+        [today_str],
+    )
     return {"imports": rows}
 
 
@@ -256,28 +290,28 @@ def list_nhaphang():
 
 
 class XeVaoIn(BaseModel):
-    bien_so: str
+    bien_so: str = Field(min_length=1)
     loai_ve: str
 
 
 @app.post("/api/giuxe/in")
 def xe_vao(data: XeVaoIn):
     if data.loai_ve == "thang":
-        ve = db.fetch_one(
-            "SELECT * FROM VeThang WHERE bien_so = ?", [data.bien_so]
-        )
+        ve = db.fetch_one("SELECT * FROM VeThang WHERE bien_so = ?", [data.bien_so])
         if not ve:
-            return [{"error": "Biển số chưa đăng ký vé tháng"}], ""
+            return JSONResponse(
+                status_code=400, content={"error": "Biển số chưa đăng ký vé tháng"}
+            )
 
     db.execute_query(
         "INSERT INTO Giuxe (bien_so, loai_ve, gio_vao) VALUES (?, ?, ?)",
-        [data.bien_so, data.loai_ve, get_ict_now().strftime('%Y-%m-%d %H:%M:%S')],
+        [data.bien_so, data.loai_ve, get_ict_now().strftime("%Y-%m-%d %H:%M:%S")],
     )
     return {"status": "ok"}
 
 
 class XeRaInput(BaseModel):
-    bien_so: str
+    bien_so: str = Field(min_length=1)
 
 
 @app.post("/api/giuxe/out")
@@ -287,12 +321,14 @@ def xe_ra(data: XeRaInput):
         [data.bien_so],
     )
     if not record:
-        return JSONResponse(status_code=404, content={"error": "Không tìm thấy xe đang gửi"})
+        return JSONResponse(
+            status_code=404, content={"error": "Không tìm thấy xe đang gửi"}
+        )
 
     fee = 4000 if record["loai_ve"] == "ngay" else 0
     db.execute_query(
         "UPDATE Giuxe SET gio_ra = ?, tien_thu = ?, trang_thai = 'out' WHERE id = ?",
-        [get_ict_now().strftime('%Y-%m-%d %H:%M:%S'), fee, record["id"]],
+        [get_ict_now().strftime("%Y-%m-%d %H:%M:%S"), fee, record["id"]],
     )
     return {"status": "ok", "bien_so": data.bien_so, "tien_thu": fee}
 
@@ -303,14 +339,16 @@ class VeThangInput(BaseModel):
 
 @app.post("/api/giuxe/register-month")
 def dang_ky_ve_thang(data: VeThangInput):
-    existing = db.fetch_one(
-        "SELECT * FROM VeThang WHERE bien_so = ?", [data.bien_so]
-    )
+    existing = db.fetch_one("SELECT * FROM VeThang WHERE bien_so = ?", [data.bien_so])
     if existing:
-        return [{"error": "Biển số đã đăng ký vé tháng"}], ""
+        return JSONResponse(
+            status_code=400, content={"error": "Biển số đã đăng ký vé tháng"}
+        )
 
-    db.execute_query("INSERT INTO VeThang (bien_so, ngay_dang_ky) VALUES (?, ?)", 
-                     [data.bien_so, get_ict_now().strftime('%Y-%m-%d %H:%M:%S')])
+    db.execute_query(
+        "INSERT INTO VeThang (bien_so, ngay_dang_ky) VALUES (?, ?)",
+        [data.bien_so, get_ict_now().strftime("%Y-%m-%d %H:%M:%S")],
+    )
     return {"status": "ok", "phi": 100000}
 
 
@@ -326,25 +364,25 @@ def list_xe_dang_gui():
 
 
 def _build_formatted_response(data, col_map, sheet_name, filename):
-    """Build Excel response with formatted columns matching UI (WYSIWYG)."""
     output = BytesIO()
-    if data:
-        rows = _fmt_rows(data, col_map)
-        cols = [n for _, n, _ in col_map]
-        with pd.ExcelWriter(output, engine="openpyxl") as writer:
+    with pd.ExcelWriter(output, engine="openpyxl") as writer:
+        if data:
+            rows = _fmt_rows(data, col_map)
+            cols = [n for _, n, _ in col_map]
             pd.DataFrame(rows, columns=cols).to_excel(
+                writer, sheet_name=sheet_name, index=False
+            )
+        else:
+            pd.DataFrame([{"Message": "Trống"}]).to_excel(
                 writer, sheet_name=sheet_name, index=False
             )
     output.seek(0)
     return StreamingResponse(
         output,
         media_type=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ),
-        headers={
-            "Content-Disposition": f"attachment; filename={filename}"
-        },
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 
@@ -372,8 +410,7 @@ def export_excel():
     return StreamingResponse(
         output,
         media_type=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ),
         headers={
             "Content-Disposition": f"attachment; filename=bao-cao-cua-hang-{today}.xlsx"
@@ -423,7 +460,6 @@ def export_kho():
     for nl in tonkho_data:
         nl_id = nl.get("id")
         ten = nl.get("ten", "")
-        don_vi = nl.get("don_vi", "")
         ton = nl.get("ton_kho", 0)
         imports = imports_by_id.get(nl_id, [])
         if imports:
@@ -432,8 +468,8 @@ def export_kho():
                 raw_date = imp.get("created_at", "")
                 if raw_date:
                     try:
-                        dt = datetime.strptime(str(raw_date), '%Y-%m-%d %H:%M:%S')
-                        ngay = dt.strftime('%m/%d/%Y')
+                        dt = datetime.strptime(str(raw_date), "%Y-%m-%d %H:%M:%S")
+                        ngay = dt.strftime("%d/%m/%Y")
                     except Exception:
                         ngay = str(raw_date)
                 nhap_sl = imp.get("so_luong", "")
@@ -456,14 +492,16 @@ def export_kho():
 
     # Styles
     thin_border = Border(
-        left=Side(style='thin'),
-        right=Side(style='thin'),
-        top=Side(style='thin'),
-        bottom=Side(style='thin'),
+        left=Side(style="thin"),
+        right=Side(style="thin"),
+        top=Side(style="thin"),
+        bottom=Side(style="thin"),
     )
     header_font = Font(bold=True, size=11)
-    header_fill = PatternFill(start_color="D9E1F2", end_color="D9E1F2", fill_type="solid")
-    center_align = Alignment(horizontal='center', vertical='center')
+    header_fill = PatternFill(
+        start_color="D9E1F2", end_color="D9E1F2", fill_type="solid"
+    )
+    center_align = Alignment(horizontal="center", vertical="center")
     total_font = Font(bold=True, size=11)
 
     # Write headers
@@ -490,14 +528,10 @@ def export_kho():
 
     # Calculate totals
     tong_nhap = sum(
-        imp.get("so_luong", 0) or 0
-        for imps in imports_by_id.values()
-        for imp in imps
+        imp.get("so_luong", 0) or 0 for imps in imports_by_id.values() for imp in imps
     )
     tong_gia = sum(
-        imp.get("gia_nhap", 0) or 0
-        for imps in imports_by_id.values()
-        for imp in imps
+        imp.get("gia_nhap", 0) or 0 for imps in imports_by_id.values() for imp in imps
     )
     tong_ton = sum(nl.get("ton_kho", 0) or 0 for nl in tonkho_data)
 
@@ -528,8 +562,7 @@ def export_kho():
     return StreamingResponse(
         output,
         media_type=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         ),
         headers={
             "Content-Disposition": f"attachment; filename=bao-cao-kho-{today}.xlsx"
@@ -543,85 +576,111 @@ def export_kho():
 @app.get("/api/doanhthu")
 def get_doanhthu(filter: str = "day"):
     ict_now = get_ict_now()
-    today_str = ict_now.strftime('%Y-%m-%d')
+    today_str = ict_now.strftime("%Y-%m-%d")
 
     if filter == "hour":
-        nm = db.fetch_all("""
+        nm = db.fetch_all(
+            """
             SELECT strftime('%H', created_at) as period,
                    COUNT(*) as so_don, SUM(total) as doanh_thu
             FROM NuocMia WHERE date(created_at) = ?
             GROUP BY strftime('%H', created_at)
-        """, [today_str])
-        gx = db.fetch_all("""
+        """,
+            [today_str],
+        )
+        gx = db.fetch_all(
+            """
             SELECT strftime('%H', gio_ra) as period,
                    COUNT(*) as so_don, SUM(COALESCE(tien_thu, 0)) as doanh_thu
             FROM Giuxe WHERE date(gio_ra) = ? AND trang_thai = 'out'
             GROUP BY strftime('%H', gio_ra)
-        """, [today_str])
+        """,
+            [today_str],
+        )
         periods = [f"{h:02d}" for h in range(24)]
 
     elif filter == "day":
-        start = (ict_now - timedelta(days=6)).strftime('%Y-%m-%d')
-        nm = db.fetch_all("""
+        start = (ict_now - timedelta(days=6)).strftime("%Y-%m-%d")
+        nm = db.fetch_all(
+            """
             SELECT date(created_at) as period,
                    COUNT(*) as so_don, SUM(total) as doanh_thu
             FROM NuocMia WHERE date(created_at) BETWEEN ? AND ?
             GROUP BY date(created_at)
-        """, [start, today_str])
-        gx = db.fetch_all("""
+        """,
+            [start, today_str],
+        )
+        gx = db.fetch_all(
+            """
             SELECT date(gio_ra) as period,
                    COUNT(*) as so_don, SUM(COALESCE(tien_thu, 0)) as doanh_thu
             FROM Giuxe WHERE date(gio_ra) BETWEEN ? AND ? AND trang_thai = 'out'
             GROUP BY date(gio_ra)
-        """, [start, today_str])
-        periods = [(ict_now - timedelta(days=i)).strftime('%Y-%m-%d') for i in range(6, -1, -1)]
+        """,
+            [start, today_str],
+        )
+        periods = [
+            (ict_now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(6, -1, -1)
+        ]
 
     elif filter == "week":
         days_since_monday = ict_now.weekday()
-        start = (ict_now - timedelta(days=days_since_monday)).strftime('%Y-%m-%d')
-        nm = db.fetch_all("""
+        start = (ict_now - timedelta(days=days_since_monday)).strftime("%Y-%m-%d")
+        nm = db.fetch_all(
+            """
             SELECT date(created_at) as period,
                    COUNT(*) as so_don, SUM(total) as doanh_thu
             FROM NuocMia WHERE date(created_at) BETWEEN ? AND ?
             GROUP BY date(created_at)
-        """, [start, today_str])
-        gx = db.fetch_all("""
+        """,
+            [start, today_str],
+        )
+        gx = db.fetch_all(
+            """
             SELECT date(gio_ra) as period,
                    COUNT(*) as so_don, SUM(COALESCE(tien_thu, 0)) as doanh_thu
             FROM Giuxe WHERE date(gio_ra) BETWEEN ? AND ? AND trang_thai = 'out'
             GROUP BY date(gio_ra)
-        """, [start, today_str])
+        """,
+            [start, today_str],
+        )
         periods = [
-            (ict_now - timedelta(days=days_since_monday - i)).strftime('%Y-%m-%d')
+            (ict_now - timedelta(days=days_since_monday - i)).strftime("%Y-%m-%d")
             for i in range(days_since_monday + 1)
         ]
 
     elif filter == "month":
-        first = today_str[:8] + '01'
-        nm = db.fetch_all("""
+        first = today_str[:8] + "01"
+        nm = db.fetch_all(
+            """
             SELECT date(created_at) as period,
                    COUNT(*) as so_don, SUM(total) as doanh_thu
             FROM NuocMia WHERE date(created_at) BETWEEN ? AND ?
             GROUP BY date(created_at)
-        """, [first, today_str])
-        gx = db.fetch_all("""
+        """,
+            [first, today_str],
+        )
+        gx = db.fetch_all(
+            """
             SELECT date(gio_ra) as period,
                    COUNT(*) as so_don, SUM(COALESCE(tien_thu, 0)) as doanh_thu
             FROM Giuxe WHERE date(gio_ra) BETWEEN ? AND ? AND trang_thai = 'out'
             GROUP BY date(gio_ra)
-        """, [first, today_str])
-        d = datetime.strptime(first, '%Y-%m-%d')
-        end = datetime.strptime(today_str, '%Y-%m-%d')
+        """,
+            [first, today_str],
+        )
+        d = datetime.strptime(first, "%Y-%m-%d")
+        end = datetime.strptime(today_str, "%Y-%m-%d")
         periods = []
         while d <= end:
-            periods.append(d.strftime('%Y-%m-%d'))
+            periods.append(d.strftime("%Y-%m-%d"))
             d += timedelta(days=1)
 
     else:
         return JSONResponse(status_code=400, content={"error": "filter không hợp lệ"})
 
-    nm_map = {r['period']: r for r in nm}
-    gx_map = {r['period']: r for r in gx}
+    nm_map = {r["period"]: r for r in nm}
+    gx_map = {r["period"]: r for r in gx}
 
     total_nm = 0
     total_gx = 0
@@ -632,17 +691,19 @@ def get_doanhthu(filter: str = "day"):
     for p in periods:
         nr = nm_map.get(p, {})
         gr = gx_map.get(p, {})
-        nm_tt = nr.get('doanh_thu', 0) or 0
-        gx_tt = gr.get('doanh_thu', 0) or 0
-        nm_so = nr.get('so_don', 0) or 0
-        gx_so = gr.get('so_don', 0) or 0
-        series.append({
-            "period": p,
-            "doanh_thu": nm_tt + gx_tt,
-            "so_don": nm_so + gx_so,
-            "nuoc_mia": nm_tt,
-            "giu_xe": gx_tt,
-        })
+        nm_tt = nr.get("doanh_thu", 0) or 0
+        gx_tt = gr.get("doanh_thu", 0) or 0
+        nm_so = nr.get("so_don", 0) or 0
+        gx_so = gr.get("so_don", 0) or 0
+        series.append(
+            {
+                "period": p,
+                "doanh_thu": nm_tt + gx_tt,
+                "so_don": nm_so + gx_so,
+                "nuoc_mia": nm_tt,
+                "giu_xe": gx_tt,
+            }
+        )
         total_nm += nm_tt
         total_gx += gx_tt
         total_nm_orders += nm_so
@@ -662,45 +723,44 @@ def get_doanhthu(filter: str = "day"):
 
 # ─── Tạo Excel Nhanh (Local OCR hoặc Gemini) ──────────────────────────
 
-from typing import List
 
 async def process_image(image_bytes, mime_type, excel_type, api_key):
-    import json, re
-    from io import BytesIO
-    text = ''
+    text = ""
     data = []
-    
+
     if excel_type == "giuxe":
-        prompt = '''Trích xuất thông tin chấm công/thu chi từ hình ảnh này (dành cho giữ xe).
+        prompt = """Trích xuất thông tin chấm công/thu chi từ hình ảnh này (dành cho giữ xe).
         Trả về kết quả dưới dạng một danh sách JSON, mỗi phần tử là một object có 3 thuộc tính:
         - "Ngày tháng": (định dạng DD/MM/YYYY, bắt buộc đầy đủ 4 số năm ví dụ "19/05/2026" chứ không được viết thiếu như "19/05/202". Nếu cả bảng tính/ảnh chỉ có một ngày tháng chung duy nhất, hãy điền ngày tháng đó cho TẤT CẢ các dòng trích xuất từ ảnh đó, không được để trống "").
         - "Làm/Nghỉ": (ghi "Làm" hoặc "Nghỉ", nếu có ký hiệu làm thì là Làm)
         - "Số tiền": (số nguyên, bỏ các dấu phẩy hoặc chấm, ví dụ 100000)
         Chỉ trả về MỘT danh sách JSON thuần túy (valid JSON array), tuyệt đối KHÔNG có markdown, KHÔNG có văn bản nào khác.
-        Ví dụ: [{"Ngày tháng": "01/01/2026", "Làm/Nghỉ": "Làm", "Số tiền": 50000}]'''
-        expected_cols = ["Ngày tháng", "Làm/Nghỉ", "Số tiền"]
+        Ví dụ: [{"Ngày tháng": "01/01/2026", "Làm/Nghỉ": "Làm", "Số tiền": 50000}]"""
     else:
-        prompt = '''Trích xuất thông tin từ hình ảnh hóa đơn/biên lai/bảng tính này.
+        prompt = """Trích xuất thông tin từ hình ảnh hóa đơn/biên lai/bảng tính này.
         Trả về kết quả dưới dạng một danh sách JSON, mỗi phần tử là một object có 3 thuộc tính:
         - "Ngày tháng": (định dạng DD/MM/YYYY, bắt buộc đầy đủ 4 số năm ví dụ "19/05/2026" chứ không được viết thiếu như "19/05/202". Nếu cả hóa đơn/bảng tính/ảnh chỉ có một ngày tháng chung duy nhất ghi ở đầu/góc hoặc bất kỳ đâu, hãy tự động điền ngày tháng đó cho TẤT CẢ các khoản mục trích xuất được từ ảnh đó, không được để trống "").
         - "Loại": (tên loại hàng hóa, dịch vụ, hoặc loại thu chi). Chú ý sửa lỗi chính tả nếu nét chữ mờ (ví dụ "Bán nước mía" chứ không phải "Bán nước mua").
         - "Số tiền": (số nguyên, bỏ các dấu phẩy hoặc chấm, ví dụ 100000). Chú ý: Nếu số tiền trong ảnh viết tắt dạng nghìn đồng (ví dụ 610, 680) thì PHẢI tự động thêm 3 số 0 vào cuối để thành 610000, 680000. Nếu ảnh ghi 680.000 thì xuất 680000.
         
         Chỉ trả về MỘT danh sách JSON thuần túy (valid JSON array), tuyệt đối KHÔNG có markdown, KHÔNG có văn bản nào khác.
-        Ví dụ: [{"Ngày tháng": "01/01/2026", "Loại": "bán nước mía", "Số tiền": 50000}]'''
-        expected_cols = ["Ngày tháng", "Loại", "Số tiền"]
-
+        Ví dụ: [{"Ngày tháng": "01/01/2026", "Loại": "bán nước mía", "Số tiền": 50000}]"""
     # Use environment key if not provided
     if not api_key:
         api_key = os.environ.get("GEMINI_API_KEY", "")
-        
+
     if not api_key:
-        return [{"error": "Vui lòng nhập API Key Gemini hoặc thiết lập biến môi trường GEMINI_API_KEY."}], ""
+        return [
+            {
+                "error": "Vui lòng nhập API Key Gemini hoặc thiết lập biến môi trường GEMINI_API_KEY."
+            }
+        ], ""
 
     # Load image using Pillow
     try:
         from PIL import Image
         import io
+
         img = Image.open(io.BytesIO(image_bytes))
         img.load()
     except Exception as e:
@@ -709,113 +769,166 @@ async def process_image(image_bytes, mime_type, excel_type, api_key):
     text = ""
     try:
         from google import genai
+
         client = genai.Client(api_key=api_key)
         response = client.models.generate_content(
-            model='gemini-2.5-flash-lite',
-            contents=[img, prompt]
+            model="gemini-2.5-flash-lite", contents=[img, prompt]
         )
         text = response.text.strip()
     except Exception as e:
         return [{"error": f"Lỗi Model Gemini 2.5 Flash-Lite: {str(e)}"}], ""
-        
+
     # Robustly find the first '[' and last ']' to extract JSON array
     json_str = text
-    start_idx = text.find('[')
-    end_idx = text.rfind(']')
+    start_idx = text.find("[")
+    end_idx = text.rfind("]")
     if start_idx != -1 and end_idx != -1 and start_idx < end_idx:
-        json_str = text[start_idx:end_idx+1]
-        
+        json_str = text[start_idx : end_idx + 1]
+
     try:
         data = json.loads(json_str)
-    except Exception as e:
-        data = [{"error": f"Lỗi phân tích JSON từ Gemini 2.5 Flash-Lite. Kết quả trả về: {text[:100]}..."}]
-        
+    except Exception:
+        data = [
+            {
+                "error": f"Lỗi phân tích JSON từ Gemini 2.5 Flash-Lite. Kết quả trả về: {text[:100]}..."
+            }
+        ]
+
     if not data:
-        raw_preview = text.replace('\n', ' ')[:200]
+        raw_preview = text.replace("\n", " ")[:200]
         if excel_type == "giuxe":
-            data.append({"Ngày tháng": "Lỗi", "Làm/Nghỉ": f"AI/OCR đọc được: {raw_preview}", "Số tiền": 0})
+            data.append(
+                {
+                    "Ngày tháng": "Lỗi",
+                    "Làm/Nghỉ": f"AI/OCR đọc được: {raw_preview}",
+                    "Số tiền": 0,
+                }
+            )
         else:
-            data.append({"Ngày tháng": "Lỗi", "Loại": f"AI/OCR đọc được: {raw_preview}", "Số tiền": 0})
-            
+            data.append(
+                {
+                    "Ngày tháng": "Lỗi",
+                    "Loại": f"AI/OCR đọc được: {raw_preview}",
+                    "Số tiền": 0,
+                }
+            )
+
     return data, text
+
 
 @app.post("/api/excel-nhanh")
 async def excel_nhanh(
-    files: List[UploadFile] = File(...), 
-    api_key: str = Form(""), 
-    excel_type: str = Form("chung")
+    files: List[UploadFile] = File(...),
+    api_key: str = Form(""),
+    excel_type: str = Form("chung"),
 ):
     try:
         all_data = []
         for file in files:
             image_bytes = await file.read()
-            data, text = await process_image(image_bytes, file.content_type, excel_type, api_key)
+            data, text = await process_image(
+                image_bytes, file.content_type, excel_type, api_key
+            )
             if data and "error" in data[0]:
-                return JSONResponse(status_code=400, content={"error": data[0]["error"]})
+                return JSONResponse(
+                    status_code=400, content={"error": data[0]["error"]}
+                )
             all_data.extend(data)
-            
+
         output = BytesIO()
         df = pd.DataFrame(all_data)
-        
-        expected_cols = ["Ngày tháng", "Làm/Nghỉ", "Số tiền"] if excel_type == "giuxe" else ["Ngày tháng", "Loại", "Số tiền"]
+
+        expected_cols = (
+            ["Ngày tháng", "Làm/Nghỉ", "Số tiền"]
+            if excel_type == "giuxe"
+            else ["Ngày tháng", "Loại", "Số tiền"]
+        )
         for c in expected_cols:
             if c not in df.columns:
                 df[c] = ""
         df = df[expected_cols]
-        
+
         # Sort by date
         if "Ngày tháng" in df.columns:
             try:
-                df["_temp_date"] = pd.to_datetime(df["Ngày tháng"], format="%d/%m/%Y", errors="coerce")
+                df["_temp_date"] = pd.to_datetime(
+                    df["Ngày tháng"], format="%d/%m/%Y", errors="coerce"
+                )
                 df = df.sort_values(by="_temp_date").drop(columns=["_temp_date"])
-            except:
+            except Exception:
                 pass
-                
+
         with pd.ExcelWriter(output, engine="openpyxl") as writer:
             df.to_excel(writer, index=False, sheet_name="Data")
         output.seek(0)
-        
+
         return StreamingResponse(
             output,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": "attachment; filename=excel-nhanh.xlsx"}
+            headers={"Content-Disposition": "attachment; filename=excel-nhanh.xlsx"},
         )
-        
+
     except Exception as e:
         return JSONResponse(status_code=400, content={"error": f"Lỗi: {str(e)}"})
+
+
 class AssistantRequest(BaseModel):
     message: str
+
 
 @app.post("/api/assistant")
 async def assistant_chat(req: AssistantRequest):
     import requests
-    import json
-    import re
-    
+
     def safe_execute_sql(query: str):
         clean_query = query.strip()
-        normalized_query = re.sub(r'\s+', ' ', clean_query).upper()
+        normalized_query = re.sub(r"\s+", " ", clean_query).upper()
         if not normalized_query.startswith("SELECT"):
-            return {"error": "Chỉ được phép thực hiện các truy vấn đọc dữ liệu (SELECT). Không được phép thêm, sửa, xóa hoặc thay đổi cấu trúc dữ liệu."}
-        forbidden_words = ["INSERT", "UPDATE", "DELETE", "DROP", "CREATE", "ALTER", "REPLACE", "TRUNCATE", "PRAGMA", "GRANT", "REVOKE"]
+            return {
+                "error": "Chỉ được phép thực hiện các truy vấn đọc dữ liệu (SELECT). Không được phép thêm, sửa, xóa hoặc thay đổi cấu trúc dữ liệu."
+            }
+        forbidden_words = [
+            "INSERT",
+            "UPDATE",
+            "DELETE",
+            "DROP",
+            "CREATE",
+            "ALTER",
+            "REPLACE",
+            "TRUNCATE",
+            "PRAGMA",
+            "GRANT",
+            "REVOKE",
+        ]
         for word in forbidden_words:
-            if re.search(r'\b' + word + r'\b', normalized_query):
-                return {"error": f"Không được phép sử dụng từ khóa '{word}' để đảm bảo an toàn dữ liệu."}
+            if re.search(r"\b" + word + r"\b", normalized_query):
+                return {
+                    "error": f"Không được phép sử dụng từ khóa '{word}' để đảm bảo an toàn dữ liệu."
+                }
         try:
             from database import fetch_all
+
             rows = fetch_all(clean_query)
             # Limit results to prevent response size overflow
             return {"results": rows[:100]}
         except Exception as e:
             return {"error": f"Lỗi thực thi SQL: {str(e)}"}
 
+    api_key_nvidia = os.environ.get("NVIDIA_API_KEY", "")
+    if not api_key_nvidia:
+        return JSONResponse(
+            status_code=400,
+            content={"error": "Chưa cấu hình NVIDIA_API_KEY trong biến môi trường."},
+        )
     headers = {
-        "Authorization": "Bearer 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",
-        "Content-Type": "application/json"
+        "Authorization": f"Bearer {api_key_nvidia}",
+        "Content-Type": "application/json",
     }
 
     messages = [
-        {"role": "system", "content": """Bạn là một trợ lý AI thông minh, thân thiện, giúp người dùng quản lý cửa hàng (doanh thu, kho bãi, nước mía, giữ xe...).
+        {
+            "role": "system",
+            "content": """Bạn là một trợ lý AI thông minh, thân thiện, giúp người dùng quản lý cửa hàng (doanh thu, kho bãi, nước mía, giữ xe...).
 Bạn có quyền đọc cơ sở dữ liệu để trả lời câu hỏi bằng cách viết câu lệnh SQL SELECT đặt trong thẻ `[SQL: câu_lệnh_select]`.
 
 Các bảng khả dụng trong cơ sở dữ liệu SQLite:
@@ -850,82 +963,136 @@ QUY TẮC BẮT BUỘC:
    - TUYỆT ĐỐI KHÔNG TỰ BỊA RA SỐ LIỆU hoặc tự đoán câu trả lời khi chưa truy vấn.
    - BẮT BUỘC chỉ được phép dùng lệnh SELECT (đọc). Không được dùng INSERT, UPDATE, DELETE.
    - Khi viết thẻ `[SQL: ...]`, bạn KHÔNG ĐƯỢC viết thêm bất kỳ từ ngữ nào khác ngoài thẻ này để hệ thống xử lý.
-2. Chỉ khi người dùng nói chuyện phiếm thông thường (ví dụ: "chào bạn", "bạn là ai") hoặc khi bạn đã nhận được kết quả truy vấn SQL từ hệ thống, bạn mới trả lời bằng tiếng Việt tự nhiên, ngắn gọn."""},
-        {"role": "user", "content": req.message}
+2. Chỉ khi người dùng nói chuyện phiếm thông thường (ví dụ: "chào bạn", "bạn là ai") hoặc khi bạn đã nhận được kết quả truy vấn SQL từ hệ thống, bạn mới trả lời bằng tiếng Việt tự nhiên, ngắn gọn.""",
+        },
+        {"role": "user", "content": req.message},
     ]
 
     payload = {
         "model": "google/gemma-3n-e2b-it",
         "messages": messages,
         "temperature": 0.7,
-        "max_tokens": 1024
+        "max_tokens": 1024,
     }
 
     try:
-        response = requests.post("https://integrate.api.nvidia.com/v1/chat/completions", headers=headers, json=payload, timeout=30)
+        response = requests.post(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=30,
+        )
         if response.status_code != 200:
-            return JSONResponse(status_code=400, content={"error": f"NVIDIA API Error {response.status_code}: {response.text}"})
-            
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": f"NVIDIA API Error {response.status_code}: {response.text}"
+                },
+            )
+
         res_json = response.json()
-        reply = res_json['choices'][0]['message']['content'].strip()
-        
+        reply = res_json["choices"][0]["message"]["content"].strip()
+
         # Check if the user's message asks for data/stats but AI hallucinated without SQL tag
-        needs_db = any(w in req.message.lower() for w in [
-            "bao nhiêu", "doanh thu", "bán", "tồn kho", "xe", "nhập", "kho", 
-            "tiền", "thu", "chi", "lịch sử", "chấm công", "danh sách", "thống kê"
-        ])
-        
-        match = re.search(r'\[SQL:\s*(SELECT.*?)(?:\]|$)', reply, re.IGNORECASE | re.DOTALL)
-        
+        needs_db = any(
+            w in req.message.lower()
+            for w in [
+                "bao nhiêu",
+                "doanh thu",
+                "bán",
+                "tồn kho",
+                "xe",
+                "nhập",
+                "kho",
+                "tiền",
+                "thu",
+                "chi",
+                "lịch sử",
+                "chấm công",
+                "danh sách",
+                "thống kê",
+            ]
+        )
+
+        match = re.search(
+            r"\[SQL:\s*(SELECT.*?)(?:\]|$)", reply, re.IGNORECASE | re.DOTALL
+        )
+
         # Self-correcting loop: if DB is needed but Gemma-3 hallucinated without generating SQL
         if needs_db and not match:
             messages.append({"role": "assistant", "content": reply})
-            messages.append({
-                "role": "user",
-                "content": "Bạn chưa truy vấn cơ sở dữ liệu thực tế. Để trả lời chính xác câu hỏi này, bạn bắt buộc phải sử dụng thẻ `[SQL: câu_lệnh_select]` để đọc dữ liệu từ database, tuyệt đối không được tự bịa ra con số!"
-            })
-            
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "Bạn chưa truy vấn cơ sở dữ liệu thực tế. Để trả lời chính xác câu hỏi này, bạn bắt buộc phải sử dụng thẻ `[SQL: câu_lệnh_select]` để đọc dữ liệu từ database, tuyệt đối không được tự bịa ra con số!",
+                }
+            )
+
             second_payload = {
                 "model": "google/gemma-3n-e2b-it",
                 "messages": messages,
-                "temperature": 0.2, # Lower temp to force instruction following
-                "max_tokens": 1024
+                "temperature": 0.2,  # Lower temp to force instruction following
+                "max_tokens": 1024,
             }
-            
-            second_res = requests.post("https://integrate.api.nvidia.com/v1/chat/completions", headers=headers, json=second_payload, timeout=30)
+
+            second_res = requests.post(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                headers=headers,
+                json=second_payload,
+                timeout=30,
+            )
             if second_res.status_code == 200:
-                reply = second_res.json()['choices'][0]['message']['content'].strip()
-                match = re.search(r'\[SQL:\s*(SELECT.*?)(?:\]|$)', reply, re.IGNORECASE | re.DOTALL)
+                reply = second_res.json()["choices"][0]["message"]["content"].strip()
+                match = re.search(
+                    r"\[SQL:\s*(SELECT.*?)(?:\]|$)", reply, re.IGNORECASE | re.DOTALL
+                )
 
         if match:
             query = match.group(1).strip()
             result = safe_execute_sql(query)
-            
+
             # Construct follow-up conversation
             messages.append({"role": "assistant", "content": reply})
-            messages.append({
-                "role": "user",
-                "content": f"Kết quả thực tế từ database cho `{query}` là: {json.dumps(result, ensure_ascii=False)}. Dựa trên kết quả thực tế này (nếu giá trị là null hoặc trống thì coi như bằng 0, tuyệt đối không được tự bịa số khác), hãy trả lời ngắn gọn và chính xác cho người dùng."
-            })
-            
+            messages.append(
+                {
+                    "role": "user",
+                    "content": f"Kết quả thực tế từ database cho `{query}` là: {json.dumps(result, ensure_ascii=False)}. Dựa trên kết quả thực tế này (nếu giá trị là null hoặc trống thì coi như bằng 0, tuyệt đối không được tự bịa số khác), hãy trả lời ngắn gọn và chính xác cho người dùng.",
+                }
+            )
+
             final_payload = {
                 "model": "google/gemma-3n-e2b-it",
                 "messages": messages,
                 "temperature": 0.5,
-                "max_tokens": 1024
+                "max_tokens": 1024,
             }
-            
-            final_res = requests.post("https://integrate.api.nvidia.com/v1/chat/completions", headers=headers, json=final_payload, timeout=30)
+
+            final_res = requests.post(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                headers=headers,
+                json=final_payload,
+                timeout=30,
+            )
             if final_res.status_code == 200:
-                final_reply = final_res.json()["choices"][0]["message"]["content"].strip()
+                final_reply = final_res.json()["choices"][0]["message"][
+                    "content"
+                ].strip()
                 return {"reply": final_reply}
             else:
-                return JSONResponse(status_code=400, content={"error": f"NVIDIA Final Reply Error {final_res.status_code}: {final_res.text}"})
-        
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "error": f"NVIDIA Final Reply Error {final_res.status_code}: {final_res.text}"
+                    },
+                )
+
         return {"reply": reply}
-        
+
     except Exception as e:
-        return JSONResponse(status_code=500, content={"error": f"Lỗi kết nối: {str(e)}"})
+        return JSONResponse(
+            status_code=500, content={"error": f"Lỗi kết nối: {str(e)}"}
+        )
+
 
 # ─── Trang chủ ──────────────────────────────────────────
 

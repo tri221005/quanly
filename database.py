@@ -7,7 +7,7 @@ def get_base_dir():
     env = os.environ.get("APP_DATA_DIR")
     if env and os.path.isdir(env):
         return env
-    if getattr(sys, 'frozen', False):
+    if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.abspath(__file__))
 
@@ -74,7 +74,7 @@ def init_db():
     if cursor.fetchone()[0] == 0:
         cursor.execute(
             "INSERT INTO NguyenLieu (ten, don_vi, ton_kho, muc_canh_bao) VALUES (?, ?, ?, ?)",
-            ("Mía", "kg", 0, 5)
+            ("Mía", "kg", 0, 5),
         )
     conn.commit()
     conn.close()
