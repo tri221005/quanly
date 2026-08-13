@@ -1,7 +1,8 @@
 """Edge-case tests for QuanLy API — written FIRST (TDD RED phase)."""
 
-import sys
 import io
+import sys
+
 import requests
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")

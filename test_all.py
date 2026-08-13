@@ -1,7 +1,8 @@
 """Comprehensive test of all API endpoints."""
 
-import sys
 import io
+import sys
+
 import requests
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
@@ -176,9 +177,9 @@ def t13():
     r = requests.get(f"{base}/api/export/nuocmia")
     assert r.status_code == 200, f"status={r.status_code} body={r.text[:200]}"
     ct = r.headers.get("content-type", "")
-    assert "spreadsheet" in ct or "excel" in ct or "octet" in ct, (
-        f"bad content-type={ct}"
-    )
+    assert (
+        "spreadsheet" in ct or "excel" in ct or "octet" in ct
+    ), f"bad content-type={ct}"
     return f"size={len(r.content)} bytes"
 
 
@@ -295,8 +296,9 @@ test("[21] POST /api/giuxe/register-month", t21)
 
 # 22. Export Kho - Verify Excel content
 def t22():
-    from openpyxl import load_workbook
     from io import BytesIO
+
+    from openpyxl import load_workbook
 
     r = requests.get(f"{base}/api/export/kho")
     assert r.status_code == 200

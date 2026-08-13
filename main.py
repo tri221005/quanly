@@ -1,19 +1,20 @@
-import os
-import sys
 import json
+import os
 import re
+import sys
+from datetime import date, datetime, timedelta, timezone
 from io import BytesIO
-from datetime import date, datetime, timezone, timedelta
-from typing import List
+from typing import List, Literal
 
 import pandas as pd
-from fastapi import FastAPI, Request, UploadFile, File, Form
+from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 import database as db
+from config import settings
 
 
 def get_ict_now():
@@ -128,9 +129,9 @@ def startup():
 
 
 class NuocMiaOrder(BaseModel):
-    type: str
-    price: int = Field(gt=0)
-    qty: int = Field(default=1, ge=1)
+    type: Literal["ly", "lit"] = Field(description="Loại nước mía: 'ly' hoặc 'lit'")
+    price: int = Field(gt=0, description="Giá bán (VNĐ)")
+    qty: int = Field(default=1, ge=1, description="Số lượng")
 
 
 @app.post("/api/nuocmia", status_code=201)
@@ -290,8 +291,10 @@ def list_nhaphang():
 
 
 class XeVaoIn(BaseModel):
-    bien_so: str = Field(min_length=1)
-    loai_ve: str
+    bien_so: str = Field(min_length=1, description="Biển số xe")
+    loai_ve: Literal["ngay", "thang"] = Field(
+        description="Loại vé: 'ngay' hoặc 'thang'"
+    )
 
 
 @app.post("/api/giuxe/in")
@@ -325,7 +328,8 @@ def xe_ra(data: XeRaInput):
             status_code=404, content={"error": "Không tìm thấy xe đang gửi"}
         )
 
-    fee = 4000 if record["loai_ve"] == "ngay" else 0
+    # Sử dụng giá từ config thay vì hard-code
+    fee = settings.PRICE_XE_NGAY if record["loai_ve"] == "ngay" else 0
     db.execute_query(
         "UPDATE Giuxe SET gio_ra = ?, tien_thu = ?, trang_thai = 'out' WHERE id = ?",
         [get_ict_now().strftime("%Y-%m-%d %H:%M:%S"), fee, record["id"]],
@@ -349,7 +353,7 @@ def dang_ky_ve_thang(data: VeThangInput):
         "INSERT INTO VeThang (bien_so, ngay_dang_ky) VALUES (?, ?)",
         [data.bien_so, get_ict_now().strftime("%Y-%m-%d %H:%M:%S")],
     )
-    return {"status": "ok", "phi": 100000}
+    return {"status": "ok", "phi": settings.PRICE_VE_THANG}
 
 
 @app.get("/api/giuxe/active")
@@ -363,19 +367,21 @@ def list_xe_dang_gui():
 # ─── Xuất Excel ─────────────────────────────────────────
 
 
+def _build_excel_output(data, col_map, sheet_name):
+    """Helper function để tạo Excel data - giảm code duplication"""
+    if data:
+        rows = _fmt_rows(data, col_map)
+        cols = [n for _, n, _ in col_map]
+        return pd.DataFrame(rows, columns=cols)
+    else:
+        return pd.DataFrame([{"Message": "Trống"}])
+
+
 def _build_formatted_response(data, col_map, sheet_name, filename):
     output = BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        if data:
-            rows = _fmt_rows(data, col_map)
-            cols = [n for _, n, _ in col_map]
-            pd.DataFrame(rows, columns=cols).to_excel(
-                writer, sheet_name=sheet_name, index=False
-            )
-        else:
-            pd.DataFrame([{"Message": "Trống"}]).to_excel(
-                writer, sheet_name=sheet_name, index=False
-            )
+        df = _build_excel_output(data, col_map, sheet_name)
+        df.to_excel(writer, sheet_name=sheet_name, index=False)
     output.seek(0)
     return StreamingResponse(
         output,
@@ -400,10 +406,18 @@ def export_excel():
 
     output = BytesIO()
     with pd.ExcelWriter(output, engine="openpyxl") as writer:
-        _write_sheet(writer, nuocmia_data, NUOCMIA_COLS, "NuocMia")
-        _write_sheet(writer, giuxe_data, GIUXE_COLS, "Giuxe")
-        _write_sheet(writer, tonkho_data, TONKHO_COLS, "TonKho")
-        _write_sheet(writer, nhaphang_data, NHAPHANG_COLS, "NhapHang")
+        _build_excel_output(nuocmia_data, NUOCMIA_COLS, "NuocMia").to_excel(
+            writer, sheet_name="NuocMia", index=False
+        )
+        _build_excel_output(giuxe_data, GIUXE_COLS, "Giuxe").to_excel(
+            writer, sheet_name="Giuxe", index=False
+        )
+        _build_excel_output(tonkho_data, TONKHO_COLS, "TonKho").to_excel(
+            writer, sheet_name="TonKho", index=False
+        )
+        _build_excel_output(nhaphang_data, NHAPHANG_COLS, "NhapHang").to_excel(
+            writer, sheet_name="NhapHang", index=False
+        )
 
     output.seek(0)
     today = date.today().isoformat()
@@ -438,7 +452,7 @@ def export_giuxe():
 
 @app.get("/api/export/kho")
 def export_kho():
-    from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
     tonkho_data = db.fetch_all("SELECT * FROM NguyenLieu ORDER BY ten")
     nhaphang_data = db.fetch_all("""
@@ -758,8 +772,9 @@ async def process_image(image_bytes, mime_type, excel_type, api_key):
 
     # Load image using Pillow
     try:
-        from PIL import Image
         import io
+
+        from PIL import Image
 
         img = Image.open(io.BytesIO(image_bytes))
         img.load()
@@ -881,12 +896,17 @@ async def assistant_chat(req: AssistantRequest):
     import requests
 
     def safe_execute_sql(query: str):
+        """Thực thi SQL an toàn với validation chặt chẽ - chống SQL injection"""
         clean_query = query.strip()
         normalized_query = re.sub(r"\s+", " ", clean_query).upper()
+
+        # Chỉ cho phép SELECT queries
         if not normalized_query.startswith("SELECT"):
             return {
                 "error": "Chỉ được phép thực hiện các truy vấn đọc dữ liệu (SELECT). Không được phép thêm, sửa, xóa hoặc thay đổi cấu trúc dữ liệu."
             }
+
+        # Danh sách từ khóa bị cấm
         forbidden_words = [
             "INSERT",
             "UPDATE",
@@ -899,17 +919,24 @@ async def assistant_chat(req: AssistantRequest):
             "PRAGMA",
             "GRANT",
             "REVOKE",
+            "ATTACH",
+            "DETACH",
         ]
         for word in forbidden_words:
             if re.search(r"\b" + word + r"\b", normalized_query):
                 return {
                     "error": f"Không được phép sử dụng từ khóa '{word}' để đảm bảo an toàn dữ liệu."
                 }
+
+        # Validate: chỉ cho phép ký tự alphanumeric, dấu câu SQL cơ bản
+        if not re.match(r"^[A-Za-z0-9\s\*\.\,\(\)\'\"\=\>\<\!\-\+\%]+$", clean_query):
+            return {"error": "Truy vấn chứa ký tự không hợp lệ."}
+
         try:
             from database import fetch_all
 
             rows = fetch_all(clean_query)
-            # Limit results to prevent response size overflow
+            # Giới hạn kết quả để tránh overflow
             return {"results": rows[:100]}
         except Exception as e:
             return {"error": f"Lỗi thực thi SQL: {str(e)}"}
