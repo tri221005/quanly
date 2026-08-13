@@ -1,10 +1,10 @@
 import asyncio
 import io
 
-import winrt.windows.media.ocr as ocr
-import winrt.windows.graphics.imaging as imaging
-import winrt.windows.storage.streams as streams
 import winrt.windows.globalization as globalization
+import winrt.windows.graphics.imaging as imaging
+import winrt.windows.media.ocr as ocr
+import winrt.windows.storage.streams as streams
 
 
 async def extract_text(image_bytes: bytes):

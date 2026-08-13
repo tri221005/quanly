@@ -1,7 +1,8 @@
 """Validation tests — written FIRST (TDD RED phase), expecting to FAIL then fix."""
 
-import sys
 import io
+import sys
+
 import requests
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")

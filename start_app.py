@@ -1,8 +1,8 @@
 import os
 import sys
-import webbrowser
 import threading
 import time
+import webbrowser
 
 
 def get_resource_dir():

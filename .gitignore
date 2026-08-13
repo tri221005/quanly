@@ -1,23 +1,64 @@
+```gitignore
 # Database
 quanly.db
+
+# Environment variables
+.env
+.env.local
+.env.*
 
 # Python
 __pycache__/
 *.pyc
 *.pyo
-.env
-
-# Virtual environment
+*.pyd
+.Python
+env/
+venv/
 .venv/
+.ENV
+.python-version
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+*.sqlite
+*.sqlite3
+.DS_Store
+Thumbs.db
 
-# Build artifacts
-build/
-dist/
+# Testing
+.pytest_cache/
+.hypothesis/
+.coverage*
+htmlcov/
 
-# IDE / Editor
-.opencode/
+# IDE
 .vscode/
 .idea/
+*.swp
+*.swo
+*.tmp
 
-# Test files
-test_hoa_don_viet_tay.xlsx
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Icon?
+```
+
+Wait, let me reconsider. Looking at the added files again, I see `quanly.db` which is a database file. However, in typical Python projects, database files might be intentionally committed if they're small and part of the test setup. Let me check if there are any compiled artifacts or other things that should be ignored.
+
+Actually, looking more carefully at the file changes, most are regular source files (.py, .md, .yml, .cfg) which shouldn't be ignored. The only potentially ignorable item is `.vscode/` directory mentioned in modified files (though it's just listed as `.gitignore` being modified). 
+
+However, since there are no clear build artifacts, dependency directories, or other typical items to ignore in the provided change list, and most files are source/config files, the answer should be empty.
+
+```gitignore
+
+```
